@@ -87,7 +87,8 @@ button:not(.ghost):hover{box-shadow:0 0 26px rgba(122,162,255,.6)}
 #entry>.bar,#entry>.sum{position:relative;box-shadow:0 0 22px rgba(122,162,255,.28),0 12px 32px rgba(0,0,0,.5)}
 #entry>.bar::before,#entry>.sum::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:2px;background:linear-gradient(90deg,var(--accent),transparent,var(--accent));background-size:200% 100%;animation:slide 3s linear infinite;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
 body.locked main{display:none}
-#gate{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(6,9,18,.96)}
+#gate,#addModal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(6,9,18,.96)}
+#addModal{background:rgba(6,9,18,.86);backdrop-filter:blur(4px)}
 .gatebox{width:100%;max-width:360px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;box-shadow:0 0 28px rgba(122,162,255,.3);text-align:center}
 .gatebox h2{margin:0 0 6px;font-size:1.3rem}
 .gatebox p{color:var(--mute);margin:0 0 14px}
@@ -116,6 +117,7 @@ body.locked main{display:none}
 <tbody id="rows"></tbody>
 </table>
 </div>
+<div style="margin-top:10px"><button class="ghost" id="addm" hidden>+ Add Machine</button></div>
 
 <section class="sum">
 <h2>Variance Analysis</h2>
@@ -126,7 +128,7 @@ body.locked main{display:none}
 <div class="row"><span>Variance In Tonnes<small id="pct"></small></span><b class="var" id="vt">0.00 t</b></div>
 </section>
 
-<div style="margin-top:12px"><button class="ghost" id="copy">Copy Shift As Text</button></div>
+<div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px"><button class="ghost" id="copy">Copy Shift As Text</button><button class="ghost" id="dlhtml" type="button">Download HTML</button></div>
 <p class="msg" id="msg" role="status"></p>
 </div>
 
@@ -152,9 +154,15 @@ body.locked main{display:none}
 <button id="gopen">Open Tracker</button>
 <p class="msg" id="gmsg" role="status"></p></div></div>
 
+<div id="addModal" hidden><div class="gatebox"><h2 id="mtitle">Add Machine</h2><p>Enter Admin Password To Add A Machine</p>
+<input type="password" id="mcode" placeholder="Enter Password" autocomplete="off" aria-label="Add Machine Password">
+<button id="mconfirm">Verify &amp; Add Machine</button>
+<button class="ghost" id="mcancel" type="button">Cancel</button>
+<p class="msg" id="mmsg" role="status"></p></div></div>
+
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {initializeAuth,browserSessionPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {initializeAuth,browserSessionPersistence,inMemoryPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,doc,getDoc,setDoc,collection,query,where,getDocs,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 /* PASTE YOUR FIREBASE WEB APP CONFIG HERE (Firebase Console > Project Settings > Your Apps) */
@@ -169,22 +177,35 @@ const firebaseConfig={
 const app=initializeApp(firebaseConfig);
 const db=getFirestore(app);
 const auth=initializeAuth(app,{persistence:browserSessionPersistence});
-/* The two team codes are the passwords of these two Firebase Auth users (create them in the Firebase Console). */
-const READ_EMAIL="read@kakai-production.app", WRITE_EMAIL="write@kakai-production.app";
+const adminApp=initializeApp(firebaseConfig,'adminVerify');
+const adminAuth=initializeAuth(adminApp,{persistence:inMemoryPersistence});
+const adminDb=getFirestore(adminApp);
+/* The team codes and admin password match these Firebase Auth users (create them in the Firebase Console). */
+const READ_EMAIL="read@kakai-production.app", WRITE_EMAIL="write@kakai-production.app", ADMIN_EMAIL="admin@kakai-production.app";
 var READY=false, CAN_WRITE=false, busy=false;
 
 (function(){
+var CORAZZA=['Corazza 2B','Corazza 3B'];
 var N=27, rows=document.getElementById('rows'), $=function(id){return document.getElementById(id)};
-var html='';
-for(var i=1;i<=N;i++){
-  html+='<tr data-i="'+i+'"><td>M/C '+i+'</td>'+
-  '<td><input type="number" inputmode="decimal" step="any" data-f="s" aria-label="M/C '+i+' start counter"></td>'+
-  '<td><input type="number" inputmode="decimal" step="any" data-f="e" aria-label="M/C '+i+' end counter"></td>'+
-  '<td><input type="number" inputmode="decimal" step="any" data-f="m" aria-label="M/C '+i+' manual packaging"></td>'+
+function rowHtml(attr,label){
+  return '<tr '+attr+'><td>'+label+'</td>'+
+  '<td><input type="number" inputmode="decimal" step="any" data-f="s" aria-label="'+label+' start counter"></td>'+
+  '<td><input type="number" inputmode="decimal" step="any" data-f="e" aria-label="'+label+' end counter"></td>'+
+  '<td><input type="number" inputmode="decimal" step="any" data-f="m" aria-label="'+label+' manual packaging"></td>'+
   '<td class="num" data-o="t">0</td><td class="num" data-o="tn">0.00</td>'+
   '</tr>';
 }
+function buildRows(){
+var html='';
+CORAZZA.forEach(function(name,idx){
+  html+=rowHtml('data-cz="'+idx+'"',name);
+});
+for(var i=1;i<=N;i++){
+  html+=rowHtml('data-i="'+i+'"','M/C '+i);
+}
 rows.innerHTML=html;
+}
+buildRows();
 
 var today=new Date(), pad=function(n){return (n<10?'0':'')+n};
 $('date').value=today.getFullYear()+'-'+pad(today.getMonth()+1)+'-'+pad(today.getDate());
@@ -203,6 +224,7 @@ function applyPermissions(){
   badge.className='badge '+(CAN_WRITE?'rw':'ro');
   $('save').hidden=!CAN_WRITE;
   $('clear').hidden=!CAN_WRITE;
+  $('addm').hidden=!CAN_WRITE;
   $('cs').disabled=!CAN_WRITE;
   $('cb').disabled=!CAN_WRITE;
   [].forEach.call(rows.querySelectorAll('input'),function(inp){inp.disabled=!CAN_WRITE});
@@ -228,18 +250,26 @@ function calc(){
 }
 
 function collect(){
-  var d={cs:$('cs').value,cb:$('cb').value,r:[]};
+  var d={cs:$('cs').value,cb:$('cb').value,cz:[],r:[]};
   [].forEach.call(rows.children,function(tr){
     var o={};['s','e','m'].forEach(function(f){o[f]=tr.querySelector('[data-f="'+f+'"]').value});
-    d.r.push(o);
+    if(tr.hasAttribute('data-cz'))d.cz.push(o);
+    else d.r.push(o);
   });
   return d;
 }
 function fill(d){
   d=d||{r:[]};
   $('cs').value=d.cs||'';$('cb').value=d.cb||'';
-  [].forEach.call(rows.children,function(tr,i){
-    var o=(d.r&&d.r[i])||{};
+  [].forEach.call(rows.children,function(tr){
+    var o={};
+    if(tr.hasAttribute('data-cz')){
+      var ci=+tr.getAttribute('data-cz');
+      o=(d.cz&&d.cz[ci])||{};
+    }else{
+      var mi=+tr.getAttribute('data-i')-1;
+      o=(d.r&&d.r[mi])||{};
+    }
     ['s','e','m'].forEach(function(f){tr.querySelector('[data-f="'+f+'"]').value=o[f]||''});
   });
   calc();
@@ -267,6 +297,7 @@ async function save(){
       shift:$('shift').value,
       cs:c.cs,
       cb:c.cb,
+      cz:c.cz,
       r:c.r,
       savedAt:serverTimestamp()
     });
@@ -286,14 +317,53 @@ $('clear').onclick=function(){
 $('copy').onclick=function(){
   var r=calc();
   var L=['Production Performance Tracker','Team Kakai','Date: '+$('date').value+'  Shift: '+$('shift').value,'','M/C\tStart\tEnd\tManual\tTotal\tTonnes'];
-  [].forEach.call(rows.children,function(tr,i){
+  [].forEach.call(rows.children,function(tr){
     var g=function(f){return tr.querySelector('[data-f="'+f+'"]').value};
-    L.push('M/C '+(i+1)+'\t'+g('s')+'\t'+g('e')+'\t'+g('m')+'\t'+tr.querySelector('[data-o="t"]').textContent+'\t'+tr.querySelector('[data-o="tn"]').textContent);
+    var name=tr.firstElementChild.textContent;
+    L.push(name+'\t'+g('s')+'\t'+g('e')+'\t'+g('m')+'\t'+tr.querySelector('[data-o="t"]').textContent+'\t'+tr.querySelector('[data-o="tn"]').textContent);
   });
   L.push('','Variance Analysis','Production From Machines: '+tfmt(r.tons),'ME Small Cartons: '+$('cs').value,'ME Big Cartons: '+$('cb').value,'Total Production At ME: '+tfmt(r.meT),'Variance: '+tfmt(r.vt));
   var t=L.join('\n');
   try{navigator.clipboard.writeText(t).then(function(){say('Copied. Paste It Into WhatsApp, Email Or Excel.')},function(){say('Copy Was Blocked By This Browser.')})}
   catch(e){say('Copy Was Blocked By This Browser.')}
+};
+$('dlhtml').onclick=function(){
+  var root=document.documentElement.cloneNode(true);
+  var b=root.querySelector('body');
+  if(b)b.className='locked';
+  var gate=root.querySelector('#gate');
+  if(gate)gate.removeAttribute('hidden');
+  var addModal=root.querySelector('#addModal');
+  if(addModal)addModal.setAttribute('hidden','');
+  var entry=root.querySelector('#entry');
+  if(entry)entry.removeAttribute('hidden');
+  var summary=root.querySelector('#summary');
+  if(summary)summary.setAttribute('hidden','');
+  var addm=root.querySelector('#addm');
+  if(addm)addm.setAttribute('hidden','');
+  var badge=root.querySelector('#roleBadge');
+  if(badge){badge.textContent='';badge.className='badge'}
+  ['rows','rank','best','prange','pyr','msg','pmsg','gmsg','mmsg','pct'].forEach(function(id){
+    var el=root.querySelector('#'+id);if(el)el.innerHTML='';
+  });
+  ['t1','t2','vt'].forEach(function(id){
+    var el=root.querySelector('#'+id);if(el){el.textContent='0.00 t';el.className=id==='vt'?'var':''}
+  });
+  root.querySelectorAll('input').forEach(function(inp){
+    inp.removeAttribute('value');
+    inp.removeAttribute('disabled');
+  });
+  var html='<!DOCTYPE html>\n'+root.outerHTML;
+  var blob=new Blob([html],{type:'text/html;charset=utf-8'});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement('a');
+  a.href=url;
+  a.download='production.html';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function(){URL.revokeObjectURL(url)},1000);
+  say('Downloaded production.html.');
 };
 var K=16.896/24;
 function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
@@ -314,15 +384,23 @@ async function summarize(){
   }else if(t==='m'){var mo=+$('pmon').value;a=new Date(y,mo,1);b=new Date(y,mo+1,0)}
   else{a=new Date(y,0,1);b=new Date(y,11,31)}
   var A=iso(a),B=iso(b),mc=[],i;
-  for(i=0;i<N;i++)mc.push({n:i+1,u:0,s:0});
+  CORAZZA.forEach(function(name){mc.push({name:name,u:0,s:0})});
+  for(i=0;i<N;i++)mc.push({name:'M/C '+(i+1),u:0,s:0});
   var shifts=0,meT=0;
   (await recs(A,B)).forEach(function(x){
     if(x.date<A||x.date>B||!x.d||!x.d.r)return;
     var used=!!(x.d.cs||x.d.cb);
     meT+=(num(x.d.cs)*8.448+num(x.d.cb)*16.896)/1000;
+    if(Array.isArray(x.d.cz)){
+      x.d.cz.forEach(function(o,j){
+        if(j>=CORAZZA.length||!o)return;
+        if(o.s||o.e||o.m){used=true;mc[j].u+=(o.s!==''&&o.e!==''?num(o.e)-num(o.s):0)+num(o.m);mc[j].s++}
+      });
+    }
     x.d.r.forEach(function(o,j){
       if(j>=N||!o)return;
-      if(o.s||o.e||o.m){used=true;mc[j].u+=(o.s!==''&&o.e!==''?num(o.e)-num(o.s):0)+num(o.m);mc[j].s++}
+      var idx=CORAZZA.length+j;
+      if(o.s||o.e||o.m){used=true;mc[idx].u+=(o.s!==''&&o.e!==''?num(o.e)-num(o.s):0)+num(o.m);mc[idx].s++}
     });
     if(used)shifts++;
   });
@@ -340,12 +418,12 @@ async function renderSum(){
   var h='';
   list.forEach(function(m){
     var t=m.u*K/1000;
-    h+='<tr><td>M/C '+m.n+'</td><td class="num">'+t.toFixed(2)+'</td><td class="num">'+m.s+'</td></tr>';
+    h+='<tr><td>'+m.name+'</td><td class="num">'+t.toFixed(2)+'</td><td class="num">'+m.s+'</td></tr>';
   });
   if(!ranked.length)h='';
-  $('best').innerHTML=ranked.length?'<b>Best 3 Machines</b><ol>'+ranked.slice(0,3).map(function(m){return '<li>M/C '+m.n+': '+(m.u*K/1000).toFixed(2)+' t</li>'}).join('')+'</ol>':'<div class="empty">No Saved Shifts In This Period.</div>';
+  $('best').innerHTML=ranked.length?'<b>Best 3 Machines</b><ol>'+ranked.slice(0,3).map(function(m){return '<li>'+m.name+': '+(m.u*K/1000).toFixed(2)+' t</li>'}).join('')+'</ol>':'<div class="empty">No Saved Shifts In This Period.</div>';
   $('rwrap').hidden=!yr||!ranked.length;
-  if(h&&yr)h+='<tr class="tot"><td>Total<small style="display:block;color:var(--mute);font-weight:400">M/C 1 To 27</small></td><td class="num">'+r.tons.toFixed(2)+'</td><td></td></tr>';
+  if(h&&yr)h+='<tr class="tot"><td>Total<small style="display:block;color:var(--mute);font-weight:400">Corazza 2B, 3B &amp; M/C 1 To '+N+'</small></td><td class="num">'+r.tons.toFixed(2)+'</td><td></td></tr>';
   $('rank').innerHTML=h||'<tr><td colspan="3" class="empty">No Saved Shifts In This Period.</td></tr>';
 }
 function tab(s){
@@ -361,11 +439,11 @@ $('pdate').value=$('date').value;
 (function(){var y=today.getFullYear(),h='';for(var i=y-3;i<=y+1;i++)h+='<option>'+i+'</option>';$('pyr').innerHTML=h;$('pyr').value=y;$('pmon').value=today.getMonth();ctl()})();
 $('pcopy').onclick=async function(){
   await renderSum(); var r=last; if(!r)return;
-  var L=['Production Performance ('+({w:'Weekly',m:'Monthly',y:'Yearly'}[$('ptype').value])+')',r.A+' To '+r.B,'Shifts Saved: '+r.shifts,'','Best 3 Machines'].concat(r.mc.filter(function(m){return m.s>0}).sort(function(x,y){return y.u-x.u}).slice(0,3).map(function(m,i){return (i+1)+'. M/C '+m.n+': '+(m.u*K/1000).toFixed(2)+' t'}),$('ptype').value==='y'?['','M/C\tTonnes\tShifts']:[]);
+  var L=['Production Performance ('+({w:'Weekly',m:'Monthly',y:'Yearly'}[$('ptype').value])+')',r.A+' To '+r.B,'Shifts Saved: '+r.shifts,'','Best 3 Machines'].concat(r.mc.filter(function(m){return m.s>0}).sort(function(x,y){return y.u-x.u}).slice(0,3).map(function(m,i){return (i+1)+'. '+m.name+': '+(m.u*K/1000).toFixed(2)+' t'}),$('ptype').value==='y'?['','M/C\tTonnes\tShifts']:[]);
   ($('ptype').value==='y'?r.mc:[]).forEach(function(m){
-    L.push('M/C '+m.n+'\t'+(m.u*K/1000).toFixed(2)+'\t'+m.s);
+    L.push(m.name+'\t'+(m.u*K/1000).toFixed(2)+'\t'+m.s);
   });
-  if($('ptype').value==='y')L.push('','Total Tonnes, M/C 1 To 27: '+r.tons.toFixed(2));
+  if($('ptype').value==='y')L.push('','Total Tonnes, Corazza 2B, 3B & M/C 1 To '+N+': '+r.tons.toFixed(2));
   try{navigator.clipboard.writeText(L.join('\n')).then(function(){$('pmsg').textContent='Copied. Paste It Into WhatsApp, Email Or Excel.'},function(){$('pmsg').textContent='Copy Was Blocked By This Browser.'})}
   catch(e){$('pmsg').textContent='Copy Was Blocked By This Browser.'}
 };
@@ -375,7 +453,7 @@ function tick(){
   if(n===autoDay)return;
   if($('date').value!==autoDay){autoDay=n;return}
   var d=collect();
-  if(d.cs||d.cb||d.r.some(function(o){return o.s||o.e||o.m}))return;
+  if(d.cs||d.cb||d.cz.some(function(o){return o.s||o.e||o.m})||d.r.some(function(o){return o.s||o.e||o.m}))return;
   var prev=autoDay; autoDay=n;
   $('date').value=n; load();
   if($('pdate').value===prev)$('pdate').value=n;
@@ -385,14 +463,88 @@ setInterval(tick,60000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)tick()});
 window.addEventListener('focus',tick);
 
-function openApp(){
+async function loadConfig(){
+  try{
+    var sn=await getDoc(doc(db,'productionConfig','machines'));
+    if(sn.exists()){
+      var data=sn.data();
+      var c=parseInt(data.count,10);
+      if(c>N&&c<=100){N=c;buildRows()}
+    }
+  }catch(e){}
+}
+async function openApp(){
   READY=true;
+  await loadConfig();
   applyPermissions();
   document.body.classList.remove('locked');
   $('gate').hidden=true;
   $('gmsg').textContent='';
   load();
 }
+var addBusy=false;
+function closeAddModal(){
+  $('addModal').hidden=true;
+  $('mcode').value='';
+  $('mmsg').textContent='';
+}
+$('addm').onclick=function(){
+  if(!READY||!CAN_WRITE)return;
+  if(N>=100){say('Maximum Of 100 Machines Reached.');return}
+  $('mtitle').textContent='Add M/C '+(N+1);
+  $('mcode').value='';
+  $('mmsg').textContent='';
+  $('addModal').hidden=false;
+  $('mcode').focus();
+};
+$('mcancel').onclick=closeAddModal;
+$('addModal').addEventListener('click',function(e){if(e.target===$('addModal'))closeAddModal()});
+async function confirmAddMachine(){
+  if(addBusy||!READY||!CAN_WRITE)return;
+  var pwd=$('mcode').value.trim();
+  if(!pwd){$('mmsg').textContent='Please Enter The Password.';$('mcode').focus();return}
+  addBusy=true;$('mconfirm').disabled=true;$('mmsg').textContent='Verifying Password...';
+  try{
+    try{
+      await signInWithEmailAndPassword(adminAuth,ADMIN_EMAIL,pwd);
+    }catch(e){
+      if(['auth/invalid-credential','auth/wrong-password','auth/invalid-login-credentials'].indexOf(e.code)>=0){
+        $('mmsg').textContent='Invalid Password.';
+        $('mcode').select();
+        return;
+      }
+      if(e.code==='auth/user-not-found'){
+        $('mmsg').textContent='Admin Account (admin@kakai-production.app) Not Set Up In Firebase.';
+        return;
+      }
+      throw e;
+    }
+    var d=collect();
+    try{
+      await setDoc(doc(adminDb,'productionConfig','machines'),{count:N+1,updatedAt:serverTimestamp()});
+    }catch(e){
+      $('mmsg').textContent='Could Not Add The Machine. Check Your Internet And Try Again.';
+      return;
+    }finally{
+      await signOut(adminAuth).catch(function(){});
+    }
+    N++;buildRows();fill(d);applyPermissions();
+    closeAddModal();
+    var last=rows.querySelector('tr:last-child input');if(last)last.focus();
+    say('M/C '+N+' Added. Enter Its Readings Below.');
+  }catch(e){
+    $('mmsg').textContent=e.code==='auth/too-many-requests'
+      ?'Too Many Attempts. Wait A Few Minutes And Try Again.'
+      :'Verification Failed ('+(e.code||'error')+'). Check Your Internet.';
+  }finally{
+    addBusy=false;$('mconfirm').disabled=false;
+  }
+}
+$('mconfirm').onclick=confirmAddMachine;
+$('mcode').addEventListener('keydown',function(e){
+  if(e.key==='Enter')confirmAddMachine();
+  else if(e.key==='Escape')closeAddModal();
+});
 async function enter(){
   if(busy)return;
   var c=$('gcode').value.trim();
