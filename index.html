@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://firestore.googleapis.com https://*.googleapis.com https://www.gstatic.com; img-src 'self' data:;">
+<meta name="referrer" content="no-referrer">
+<title>Production Performance Tracker</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏭</text></svg>">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap">
+<style>
+:root{--bg:#f2f4f7;--card:#fff;--ink:#14213d;--mute:#5b6577;--line:#c9d1de;--accent:#1d3a8a;--bad:#b3261e;--ok:#1b6e3a;--warn:#fff3cd;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Barlow',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;font-size:16px;line-height:1.4}
+main{max-width:860px;margin:0 auto;padding:16px 14px 48px}
+h1{font-size:1.6rem;margin:4px 0 2px;letter-spacing:.2px}
+.sub{color:var(--mute);margin:0 0 14px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
+label{display:flex;flex-direction:column;font-size:.85rem;color:var(--mute);gap:3px}
+input,select,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 9px;min-height:40px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input:disabled{opacity:.75;cursor:not-allowed}
+button{cursor:pointer;background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:.78rem;font-weight:700;letter-spacing:.04em;margin-left:8px;vertical-align:middle}
+.badge.ro{background:rgba(255,193,7,.18);color:#ffd166;border:1px solid rgba(255,209,102,.4)}
+.badge.rw{background:rgba(110,231,160,.16);color:#6ee7a0;border:1px solid rgba(110,231,160,.4)}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:640px}
+th,td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right}
+th{position:sticky;top:0;background:var(--card);font-size:.82rem;color:var(--mute);font-weight:600;padding:8px 6px;border-bottom:2px solid var(--accent)}
+th:first-child,td:first-child{text-align:left;font-weight:700;padding-left:10px;white-space:nowrap}
+td input{width:100%;min-width:84px;text-align:right}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.sum{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}
+.sum h2{font-size:1.1rem;margin:0 0 10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row b{font-variant-numeric:tabular-nums}
+.row small{color:var(--mute);display:block}
+.var{font-size:1.5rem}
+.bad{color:var(--bad)}.ok{color:var(--ok)}
+.me input{max-width:150px;text-align:right}
+.msg{min-height:1.2em;margin:8px 0 0;color:var(--mute);font-size:.9rem}
+[hidden]{display:none!important}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{flex:1}
+.empty{padding:18px;color:var(--mute);text-align:center}
+.tot td{font-weight:700;border-top:2px solid var(--accent)}
+#rwrap{display:inline-block;max-width:100%}
+#rwrap table{width:auto;min-width:0!important}
+#rwrap th,#rwrap td{padding-left:18px;padding-right:18px}
+#entry th:first-child,#entry td:first-child{position:sticky;left:0;background:var(--card);z-index:2;box-shadow:3px 0 8px rgba(0,0,0,.4)}
+#entry th:first-child{z-index:4}
+#best ol{margin:6px 0 14px;padding-left:24px}
+#best li{padding:2px 0;font-weight:600}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes slide{from{background-position:0 0}to{background-position:-200% 0}}
+@keyframes pop{0%{transform:scale(.9);opacity:.4}60%{transform:scale(1.06)}100%{transform:none;opacity:1}}
+h1{position:relative;padding-bottom:10px;animation:rise .5s ease both}
+h1::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:100%;border-radius:3px;background:linear-gradient(90deg,var(--accent),transparent,var(--accent));background-size:200% 100%;animation:slide 3s linear infinite}
+.sub,.tabs{animation:rise .5s ease .05s both}
+#entry>*,#summary>*{animation:rise .5s ease both}
+#entry>*:nth-child(2),#summary>*:nth-child(2){animation-delay:.08s}
+#entry>*:nth-child(3),#summary>*:nth-child(3){animation-delay:.16s}
+#entry>*:nth-child(4),#summary>*:nth-child(4){animation-delay:.24s}
+#entry>*:nth-child(5),#summary>*:nth-child(5){animation-delay:.32s}
+.pop{display:inline-block;animation:pop .4s ease}
+button{transition:transform .15s ease,box-shadow .2s ease,background .2s ease,opacity .2s}
+button:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(20,33,61,.18)}
+button:active{transform:scale(.96);box-shadow:none}
+input,select{transition:border-color .2s,box-shadow .2s}
+input:focus,select:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+tbody tr{transition:background .2s}
+tbody tr:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html:root:root{color-scheme:dark;--bg:#0a0e1a;--card:#121a2c;--ink:#e6ecfa;--mute:#8d9bb8;--line:#24304a;--accent:#7aa2ff;--bad:#ff7b72;--ok:#6ee7a0;--warn:#3d3414}
+body{background:radial-gradient(900px 520px at 12% -10%,rgba(122,162,255,.2),transparent 60%),radial-gradient(700px 520px at 100% 8%,rgba(167,110,255,.16),transparent 60%),var(--bg);background-attachment:fixed}
+h1{text-shadow:0 0 22px rgba(122,162,255,.55)}
+.sub.team{font-size:1.15rem;font-weight:700;letter-spacing:.28em;margin:0 0 16px;background:linear-gradient(90deg,#7aa2ff,#c39bff,#7aa2ff);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:slide 4s linear infinite}
+.bar,.wrap,.sum{box-shadow:0 0 0 1px rgba(122,162,255,.07),0 12px 32px rgba(0,0,0,.5)}
+button:not(.ghost){color:#0a1020;background:linear-gradient(135deg,#7aa2ff,#a78bfa);border-color:transparent;box-shadow:0 0 16px rgba(122,162,255,.35)}
+button:not(.ghost):hover{box-shadow:0 0 26px rgba(122,162,255,.6)}
+.var,#t1,#t2{text-shadow:0 0 14px currentColor}
+#entry>.bar,#entry>.sum{position:relative;box-shadow:0 0 22px rgba(122,162,255,.28),0 12px 32px rgba(0,0,0,.5)}
+#entry>.bar::before,#entry>.sum::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:2px;background:linear-gradient(90deg,var(--accent),transparent,var(--accent));background-size:200% 100%;animation:slide 3s linear infinite;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+body.locked main{display:none}
+#gate{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(6,9,18,.96)}
+.gatebox{width:100%;max-width:360px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;box-shadow:0 0 28px rgba(122,162,255,.3);text-align:center}
+.gatebox h2{margin:0 0 6px;font-size:1.3rem}
+.gatebox p{color:var(--mute);margin:0 0 14px}
+.gatebox input{width:100%;margin-bottom:10px;text-align:center}
+.gatebox button{width:100%;margin-bottom:8px}
+</style>
+</head>
+<body class="locked">
+<main>
+<h1>Production Performance Tracker <span id="roleBadge" class="badge"></span></h1>
+<p class="sub team">Team Kakai</p>
+
+<div class="tabs"><button id="tabE">Shift Entry</button><button id="tabS" class="ghost">Performance Summary</button></div>
+
+<div id="entry">
+<div class="bar">
+  <label>Date<input type="date" id="date"></label>
+  <label>Shift<select id="shift"><option>Morning</option><option>Afternoon</option><option>Night</option></select></label>
+  <button id="save">Save Shift</button>
+  <button class="ghost" id="clear">Clear Shift</button>
+</div>
+
+<div class="wrap">
+<table>
+<thead><tr><th>M/C No</th><th>Start Counter</th><th>End Counter</th><th>Manual Packaging</th><th>Total Production</th><th>Tonnes</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+</div>
+
+<section class="sum">
+<h2>Variance Analysis</h2>
+<div class="row"><span>Production From Machines</span><b id="t2">0.00 t</b></div>
+<div class="row me"><span>Small Cartons At ME</span><input type="number" id="cs" inputmode="decimal" step="any" min="0" placeholder="0"></div>
+<div class="row me"><span>Big Cartons At ME</span><input type="number" id="cb" inputmode="decimal" step="any" min="0" placeholder="0"></div>
+<div class="row"><span>Total Production At ME</span><b id="t1">0.00 t</b></div>
+<div class="row"><span>Variance In Tonnes<small id="pct"></small></span><b class="var" id="vt">0.00 t</b></div>
+</section>
+
+<div style="margin-top:12px"><button class="ghost" id="copy">Copy Shift As Text</button></div>
+<p class="msg" id="msg" role="status"></p>
+</div>
+
+<div id="summary" hidden>
+<div class="bar">
+  <label>Period<select id="ptype"><option value="w">Weekly</option><option value="m">Monthly</option><option value="y">Yearly</option></select></label>
+  <label id="lw">Any Date In The Week<input type="date" id="pdate"></label>
+  <label id="lm" hidden>Month<select id="pmon"><option value="0">January</option><option value="1">February</option><option value="2">March</option><option value="3">April</option><option value="4">May</option><option value="5">June</option><option value="6">July</option><option value="7">August</option><option value="8">September</option><option value="9">October</option><option value="10">November</option><option value="11">December</option></select></label>
+  <label id="ly" hidden>Year<select id="pyr"></select></label>
+</div>
+<p class="sub" id="prange"></p>
+<div id="best"></div>
+<div class="wrap" id="rwrap"><table style="min-width:420px">
+<thead><tr><th>M/C No</th><th>Tonnes</th><th>Shifts</th></tr></thead>
+<tbody id="rank"></tbody></table></div>
+<div style="margin-top:12px"><button class="ghost" id="pcopy">Copy Summary As Text</button></div>
+<p class="msg" id="pmsg" role="status"></p>
+</div>
+</main>
+
+<div id="gate"><div class="gatebox"><h2>Production Performance Tracker</h2><p>Team Kakai</p>
+<input type="password" id="gcode" placeholder="Enter Team Code" autocomplete="off" aria-label="Team Code">
+<button id="gopen">Open Tracker</button>
+<p class="msg" id="gmsg" role="status"></p></div></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {initializeAuth,browserSessionPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,collection,query,where,getDocs,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* PASTE YOUR FIREBASE WEB APP CONFIG HERE (Firebase Console > Project Settings > Your Apps) */
+const firebaseConfig={
+  apiKey:"AIzaSyA9-vY_CmzaSEcogGE98DqUMaPh-oTKv8k",
+  authDomain:"production-performance-d7160.firebaseapp.com",
+  projectId:"production-performance-d7160",
+  storageBucket:"production-performance-d7160.firebasestorage.app",
+  messagingSenderId:"888398758477",
+  appId:"1:888398758477:web:ee14f2749f40e59dc19204"
+};
+const app=initializeApp(firebaseConfig);
+const db=getFirestore(app);
+const auth=initializeAuth(app,{persistence:browserSessionPersistence});
+/* The two team codes are the passwords of these two Firebase Auth users (create them in the Firebase Console). */
+const READ_EMAIL="read@kakai-production.app", WRITE_EMAIL="write@kakai-production.app";
+var READY=false, CAN_WRITE=false, busy=false;
+
+(function(){
+var N=27, rows=document.getElementById('rows'), $=function(id){return document.getElementById(id)};
+var html='';
+for(var i=1;i<=N;i++){
+  html+='<tr data-i="'+i+'"><td>M/C '+i+'</td>'+
+  '<td><input type="number" inputmode="decimal" step="any" data-f="s" aria-label="M/C '+i+' start counter"></td>'+
+  '<td><input type="number" inputmode="decimal" step="any" data-f="e" aria-label="M/C '+i+' end counter"></td>'+
+  '<td><input type="number" inputmode="decimal" step="any" data-f="m" aria-label="M/C '+i+' manual packaging"></td>'+
+  '<td class="num" data-o="t">0</td><td class="num" data-o="tn">0.00</td>'+
+  '</tr>';
+}
+rows.innerHTML=html;
+
+var today=new Date(), pad=function(n){return (n<10?'0':'')+n};
+$('date').value=today.getFullYear()+'-'+pad(today.getMonth()+1)+'-'+pad(today.getDate());
+
+function num(v){var n=parseFloat(v);return isNaN(n)?0:n}
+function setT(el,txt){if(el._v!==txt){el._v=txt;el.textContent=txt;el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop')}}
+function dkv(){return 16.896/24}
+function fmt(n){return n.toLocaleString(undefined,{maximumFractionDigits:2})}
+function tfmt(n){return n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+' t'}
+function key(){return $('date').value+'_'+$('shift').value}
+function say(t){$('msg').textContent=t}
+
+function applyPermissions(){
+  var badge=$('roleBadge');
+  badge.textContent=CAN_WRITE?'READ / WRITE':'READ ONLY';
+  badge.className='badge '+(CAN_WRITE?'rw':'ro');
+  $('save').hidden=!CAN_WRITE;
+  $('clear').hidden=!CAN_WRITE;
+  $('cs').disabled=!CAN_WRITE;
+  $('cb').disabled=!CAN_WRITE;
+  [].forEach.call(rows.querySelectorAll('input'),function(inp){inp.disabled=!CAN_WRITE});
+}
+
+function calc(){
+  var dk=dkv(), total=0, tons=0;
+  [].forEach.call(rows.children,function(tr){
+    var g=function(f){return tr.querySelector('[data-f="'+f+'"]')};
+    var s=g('s').value,e=g('e').value,m=g('m').value;
+    var t=(s!==''&&e!==''?num(e)-num(s):0)+num(m);
+    tr.querySelector('[data-o="t"]').textContent=fmt(t);
+    tr.querySelector('[data-o="tn"]').textContent=(t*dk/1000).toFixed(2);
+    total+=t; tons+=t*dk/1000;
+  });
+  var meT=(num($('cs').value)*8.448+num($('cb').value)*16.896)/1000, vt=meT-tons;
+  setT($('t2'),tfmt(tons)); setT($('t1'),tfmt(meT));
+  var vte=$('vt');
+  vte.className='var '+(Math.abs(vt)<0.005?'':(vt>0?'ok':'bad'));
+  setT(vte,(vt>0?'+':'')+tfmt(vt));
+  $('pct').textContent=meT>0?((vt/meT)*100).toFixed(2)+'% Of ME Production':'';
+  return {total:total,tons:tons,meT:meT,vt:vt};
+}
+
+function collect(){
+  var d={cs:$('cs').value,cb:$('cb').value,r:[]};
+  [].forEach.call(rows.children,function(tr){
+    var o={};['s','e','m'].forEach(function(f){o[f]=tr.querySelector('[data-f="'+f+'"]').value});
+    d.r.push(o);
+  });
+  return d;
+}
+function fill(d){
+  d=d||{r:[]};
+  $('cs').value=d.cs||'';$('cb').value=d.cb||'';
+  [].forEach.call(rows.children,function(tr,i){
+    var o=(d.r&&d.r[i])||{};
+    ['s','e','m'].forEach(function(f){tr.querySelector('[data-f="'+f+'"]').value=o[f]||''});
+  });
+  calc();
+}
+async function load(){
+  if(!READY)return;
+  var d=null;
+  say('Loading...');
+  try{var sn=await getDoc(doc(db,'productionShifts',key()));if(sn.exists())d=sn.data()}
+  catch(e){say('Could Not Reach The Database. Check Your Internet.');return}
+  fill(d);
+  if(!CAN_WRITE){
+    say(d?'Viewing Saved Shift (Read-Only Mode).':'No Shift Saved Yet For This Date And Shift.');
+  }else{
+    say(d?'Loaded Saved Shift.':'New Shift. Nothing Saved Yet For This Date And Shift.');
+  }
+}
+async function save(){
+  if(!READY||!CAN_WRITE)return;
+  var c=collect();
+  say('Saving...');
+  try{
+    await setDoc(doc(db,'productionShifts',key()),{
+      date:$('date').value,
+      shift:$('shift').value,
+      cs:c.cs,
+      cb:c.cb,
+      r:c.r,
+      savedAt:serverTimestamp()
+    });
+    say('Saved For The Team: '+$('date').value+', '+$('shift').value+' Shift.');
+  }catch(e){say('Save Rejected Or Offline. Verify Write Permissions And Internet.')}
+}
+
+document.addEventListener('input',function(e){if(e.target.closest('table,.sum,.bar'))calc()});
+$('save').onclick=save;
+$('date').onchange=load; $('shift').onchange=load;
+$('clear').onclick=function(){
+  if(!CAN_WRITE)return;
+  fill({r:[]});
+  var f=rows.querySelector('input'); if(f)f.focus();
+  say('All Entries Cleared. Enter New Readings, Then Press Save Shift.');
+};
+$('copy').onclick=function(){
+  var r=calc();
+  var L=['Production Performance Tracker','Team Kakai','Date: '+$('date').value+'  Shift: '+$('shift').value,'','M/C\tStart\tEnd\tManual\tTotal\tTonnes'];
+  [].forEach.call(rows.children,function(tr,i){
+    var g=function(f){return tr.querySelector('[data-f="'+f+'"]').value};
+    L.push('M/C '+(i+1)+'\t'+g('s')+'\t'+g('e')+'\t'+g('m')+'\t'+tr.querySelector('[data-o="t"]').textContent+'\t'+tr.querySelector('[data-o="tn"]').textContent);
+  });
+  L.push('','Variance Analysis','Production From Machines: '+tfmt(r.tons),'ME Small Cartons: '+$('cs').value,'ME Big Cartons: '+$('cb').value,'Total Production At ME: '+tfmt(r.meT),'Variance: '+tfmt(r.vt));
+  var t=L.join('\n');
+  try{navigator.clipboard.writeText(t).then(function(){say('Copied. Paste It Into WhatsApp, Email Or Excel.')},function(){say('Copy Was Blocked By This Browser.')})}
+  catch(e){say('Copy Was Blocked By This Browser.')}
+};
+var K=16.896/24;
+function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+async function recs(A,B){
+  var out=[];
+  if(!READY)return out;
+  var q=query(collection(db,'productionShifts'),where('date','>=',A),where('date','<=',B));
+  var sn=await getDocs(q);
+  sn.forEach(function(x){var v=x.data();out.push({date:v.date,d:v})});
+  return out;
+}
+async function summarize(){
+  var t=$('ptype').value, a, b, y=+$('pyr').value;
+  if(t==='w'){
+    var v=$('pdate').value; if(!v)return null;
+    var p=v.split('-'), d=new Date(+p[0],+p[1]-1,+p[2]), off=(d.getDay()+6)%7;
+    a=new Date(d.getFullYear(),d.getMonth(),d.getDate()-off);b=new Date(a.getFullYear(),a.getMonth(),a.getDate()+6);
+  }else if(t==='m'){var mo=+$('pmon').value;a=new Date(y,mo,1);b=new Date(y,mo+1,0)}
+  else{a=new Date(y,0,1);b=new Date(y,11,31)}
+  var A=iso(a),B=iso(b),mc=[],i;
+  for(i=0;i<N;i++)mc.push({n:i+1,u:0,s:0});
+  var shifts=0,meT=0;
+  (await recs(A,B)).forEach(function(x){
+    if(x.date<A||x.date>B||!x.d||!x.d.r)return;
+    var used=!!(x.d.cs||x.d.cb);
+    meT+=(num(x.d.cs)*8.448+num(x.d.cb)*16.896)/1000;
+    x.d.r.forEach(function(o,j){
+      if(j>=N||!o)return;
+      if(o.s||o.e||o.m){used=true;mc[j].u+=(o.s!==''&&o.e!==''?num(o.e)-num(o.s):0)+num(o.m);mc[j].s++}
+    });
+    if(used)shifts++;
+  });
+  var units=0;mc.forEach(function(m){units+=m.u});
+  return {A:A,B:B,mc:mc,shifts:shifts,meT:meT,units:units,tons:units*K/1000};
+}
+var last=null;
+async function renderSum(){
+  var r; try{r=await summarize()}catch(e){$('best').innerHTML='<div class="empty">Could Not Load The Summary. Check Your Internet.</div>';$('rwrap').hidden=true;return}
+  last=r; if(!r){$('rank').innerHTML='';return}
+  $('prange').textContent=({w:'Week: ',m:'Month: ',y:'Year: '}[$('ptype').value])+r.A+' To '+r.B+', Shifts Saved: '+r.shifts;
+  var yr=$('ptype').value==='y', srt=function(x,y){return y.u-x.u};
+  var ranked=r.mc.filter(function(m){return m.s>0}).sort(srt);
+  var list=yr?r.mc:[];
+  var h='';
+  list.forEach(function(m){
+    var t=m.u*K/1000;
+    h+='<tr><td>M/C '+m.n+'</td><td class="num">'+t.toFixed(2)+'</td><td class="num">'+m.s+'</td></tr>';
+  });
+  if(!ranked.length)h='';
+  $('best').innerHTML=ranked.length?'<b>Best 3 Machines</b><ol>'+ranked.slice(0,3).map(function(m){return '<li>M/C '+m.n+': '+(m.u*K/1000).toFixed(2)+' t</li>'}).join('')+'</ol>':'<div class="empty">No Saved Shifts In This Period.</div>';
+  $('rwrap').hidden=!yr||!ranked.length;
+  if(h&&yr)h+='<tr class="tot"><td>Total<small style="display:block;color:var(--mute);font-weight:400">M/C 1 To 27</small></td><td class="num">'+r.tons.toFixed(2)+'</td><td></td></tr>';
+  $('rank').innerHTML=h||'<tr><td colspan="3" class="empty">No Saved Shifts In This Period.</td></tr>';
+}
+function tab(s){
+  $('entry').hidden=s; $('summary').hidden=!s;
+  $('tabE').className=s?'ghost':''; $('tabS').className=s?'':'ghost';
+  if(s)renderSum();
+}
+$('tabE').onclick=function(){tab(false)};
+$('tabS').onclick=function(){tab(true)};
+function ctl(){var t=$('ptype').value;$('lw').hidden=t!=='w';$('lm').hidden=t!=='m';$('ly').hidden=t==='w'}
+$('ptype').onchange=function(){ctl();renderSum()}; $('pdate').onchange=renderSum; $('pmon').onchange=renderSum; $('pyr').onchange=renderSum;
+$('pdate').value=$('date').value;
+(function(){var y=today.getFullYear(),h='';for(var i=y-3;i<=y+1;i++)h+='<option>'+i+'</option>';$('pyr').innerHTML=h;$('pyr').value=y;$('pmon').value=today.getMonth();ctl()})();
+$('pcopy').onclick=async function(){
+  await renderSum(); var r=last; if(!r)return;
+  var L=['Production Performance ('+({w:'Weekly',m:'Monthly',y:'Yearly'}[$('ptype').value])+')',r.A+' To '+r.B,'Shifts Saved: '+r.shifts,'','Best 3 Machines'].concat(r.mc.filter(function(m){return m.s>0}).sort(function(x,y){return y.u-x.u}).slice(0,3).map(function(m,i){return (i+1)+'. M/C '+m.n+': '+(m.u*K/1000).toFixed(2)+' t'}),$('ptype').value==='y'?['','M/C\tTonnes\tShifts']:[]);
+  ($('ptype').value==='y'?r.mc:[]).forEach(function(m){
+    L.push('M/C '+m.n+'\t'+(m.u*K/1000).toFixed(2)+'\t'+m.s);
+  });
+  if($('ptype').value==='y')L.push('','Total Tonnes, M/C 1 To 27: '+r.tons.toFixed(2));
+  try{navigator.clipboard.writeText(L.join('\n')).then(function(){$('pmsg').textContent='Copied. Paste It Into WhatsApp, Email Or Excel.'},function(){$('pmsg').textContent='Copy Was Blocked By This Browser.'})}
+  catch(e){$('pmsg').textContent='Copy Was Blocked By This Browser.'}
+};
+var autoDay=$('date').value;
+function tick(){
+  var t=new Date(), n=t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate());
+  if(n===autoDay)return;
+  if($('date').value!==autoDay){autoDay=n;return}
+  var d=collect();
+  if(d.cs||d.cb||d.r.some(function(o){return o.s||o.e||o.m}))return;
+  var prev=autoDay; autoDay=n;
+  $('date').value=n; load();
+  if($('pdate').value===prev)$('pdate').value=n;
+  if(!$('summary').hidden)renderSum();
+}
+setInterval(tick,60000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)tick()});
+window.addEventListener('focus',tick);
+
+function openApp(){
+  READY=true;
+  applyPermissions();
+  document.body.classList.remove('locked');
+  $('gate').hidden=true;
+  $('gmsg').textContent='';
+  load();
+}
+async function enter(){
+  if(busy)return;
+  var c=$('gcode').value.trim();
+  if(!/^[A-Za-z0-9_-]{6,10}$/.test(c)){
+    $('gmsg').textContent='Use 6 To 10 Letters, Numbers, Hyphens Or Underscores.';
+    return;
+  }
+  busy=true; $('gopen').disabled=true;
+  $('gmsg').textContent='Verifying Code...';
+  try{
+    var role=null;
+    async function attempt(email,r){
+      try{await signInWithEmailAndPassword(auth,email,c);role=r}
+      catch(e){if(e.code==='auth/too-many-requests'||e.code==='auth/network-request-failed')throw e}
+    }
+    await attempt(WRITE_EMAIL,'write');
+    if(!role)await attempt(READ_EMAIL,'read');
+    if(!role){$('gmsg').textContent='Invalid Team Code.';return}
+    CAN_WRITE=(role==='write');
+    $('gcode').value='';
+    openApp();
+  }catch(e){
+    $('gmsg').textContent=e.code==='auth/too-many-requests'
+      ?'Too Many Attempts. Wait A Few Minutes And Try Again.'
+      :'Could Not Connect. Check Your Internet And Firebase Setup.';
+  }finally{
+    busy=false; $('gopen').disabled=false;
+  }
+}
+$('gopen').onclick=enter;
+$('gcode').addEventListener('keydown',function(e){if(e.key==='Enter')enter()});
+onAuthStateChanged(auth,function(u){
+  if(!u||READY)return;
+  if(u.email===WRITE_EMAIL){CAN_WRITE=true;openApp()}
+  else if(u.email===READ_EMAIL){CAN_WRITE=false;openApp()}
+});
+})();
+</script>
+</body>
+</html>
