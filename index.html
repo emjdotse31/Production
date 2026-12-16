@@ -128,7 +128,7 @@ body.locked main{display:none}
 <div class="row"><span>Variance In Tonnes<small id="pct"></small></span><b class="var" id="vt">0.00 t</b></div>
 </section>
 
-<div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px"><button class="ghost" id="copy">Copy Shift As Text</button><button class="ghost" id="dlhtml" type="button">Download HTML</button></div>
+<div style="margin-top:12px"><button class="ghost" id="copy">Copy Shift As Text</button></div>
 <p class="msg" id="msg" role="status"></p>
 </div>
 
@@ -326,44 +326,6 @@ $('copy').onclick=function(){
   var t=L.join('\n');
   try{navigator.clipboard.writeText(t).then(function(){say('Copied. Paste It Into WhatsApp, Email Or Excel.')},function(){say('Copy Was Blocked By This Browser.')})}
   catch(e){say('Copy Was Blocked By This Browser.')}
-};
-$('dlhtml').onclick=function(){
-  var root=document.documentElement.cloneNode(true);
-  var b=root.querySelector('body');
-  if(b)b.className='locked';
-  var gate=root.querySelector('#gate');
-  if(gate)gate.removeAttribute('hidden');
-  var addModal=root.querySelector('#addModal');
-  if(addModal)addModal.setAttribute('hidden','');
-  var entry=root.querySelector('#entry');
-  if(entry)entry.removeAttribute('hidden');
-  var summary=root.querySelector('#summary');
-  if(summary)summary.setAttribute('hidden','');
-  var addm=root.querySelector('#addm');
-  if(addm)addm.setAttribute('hidden','');
-  var badge=root.querySelector('#roleBadge');
-  if(badge){badge.textContent='';badge.className='badge'}
-  ['rows','rank','best','prange','pyr','msg','pmsg','gmsg','mmsg','pct'].forEach(function(id){
-    var el=root.querySelector('#'+id);if(el)el.innerHTML='';
-  });
-  ['t1','t2','vt'].forEach(function(id){
-    var el=root.querySelector('#'+id);if(el){el.textContent='0.00 t';el.className=id==='vt'?'var':''}
-  });
-  root.querySelectorAll('input').forEach(function(inp){
-    inp.removeAttribute('value');
-    inp.removeAttribute('disabled');
-  });
-  var html='<!DOCTYPE html>\n'+root.outerHTML;
-  var blob=new Blob([html],{type:'text/html;charset=utf-8'});
-  var url=URL.createObjectURL(blob);
-  var a=document.createElement('a');
-  a.href=url;
-  a.download='production.html';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(function(){URL.revokeObjectURL(url)},1000);
-  say('Downloaded production.html.');
 };
 var K=16.896/24;
 function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
