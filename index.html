@@ -406,7 +406,7 @@ async function enter(){
     var role=null;
     async function attempt(email,r){
       try{await signInWithEmailAndPassword(auth,email,c);role=r}
-      catch(e){if(e.code==='auth/too-many-requests'||e.code==='auth/network-request-failed')throw e}
+      catch(e){if(['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-login-credentials'].indexOf(e.code)<0)throw e}
     }
     await attempt(WRITE_EMAIL,'write');
     if(!role)await attempt(READ_EMAIL,'read');
@@ -417,7 +417,7 @@ async function enter(){
   }catch(e){
     $('gmsg').textContent=e.code==='auth/too-many-requests'
       ?'Too Many Attempts. Wait A Few Minutes And Try Again.'
-      :'Could Not Connect. Check Your Internet And Firebase Setup.';
+      :'Could Not Connect ('+(e.code||'error')+'). Check Your Internet And Firebase Setup.';
   }finally{
     busy=false; $('gopen').disabled=false;
   }
